@@ -605,10 +605,6 @@ void Interceptor::interceptRequest(QWebEngineUrlRequestInfo &info) {
     // navigator.userAgentData and the pinned User-Agent.
     info.setHttpHeader(QByteArrayLiteral("Accept-Language"),
                        QByteArrayLiteral("en-US,en;q=0.9"));
-    // info.setHttpHeader(QByteArrayLiteral("Sec-CH-UA-Platform"),
-    //                   QByteArrayLiteral("\"Linux\""));
-    // info.setHttpHeader(QByteArrayLiteral("Sec-CH-UA-Platform-Version"), QByteArray());
-    // info.setHttpHeader(QByteArrayLiteral("Sec-CH-UA-Model"), QByteArray());
 
     // Client Hints from Chromium show real values, make them match the page script
     {

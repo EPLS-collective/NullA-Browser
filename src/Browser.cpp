@@ -42,17 +42,12 @@
 #include <QAudioOutput>
 #include <QDir>
 #include <QFileInfo>
-#include <QProcess>
 #include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QHostAddress>
 #include <QAbstractSocket>
 #include <QRegularExpression>
 #include <QRandomGenerator>
 #include <QKeyEvent>
-#include <QSet>
-#include <QHash>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
