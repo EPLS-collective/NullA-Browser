@@ -1510,6 +1510,13 @@ void Browser::handleUrlBarSubmit() {
 
             urlBar->setText(url.toDisplayString(QUrl::PreferLocalFile | QUrl::RemoveUserInfo));
             urlBar->setCursorPosition(0);
+
+            // setText re-runs updateSuggestions, close it and drop focus for good
+            if (suggestionList) {
+                suggestionList->hide();
+                suggestionList->setCurrentRow(-1);
+            }
+            urlBar->clearFocus();
         }
 }
 
