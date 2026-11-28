@@ -881,4 +881,8 @@
     if ('pdfViewerEnabled' in Navigator.prototype) {
         defineGetter(Navigator.prototype, 'pdfViewerEnabled', true);
     }
+
+    if (window.Document && Document.prototype) {
+        defineGetter(Document.prototype, 'referrer', '');
+    }
 })();

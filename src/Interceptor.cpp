@@ -598,6 +598,8 @@ void Interceptor::setUserAgentOverride(const QString &host, const QString &ua) {
 
 void Interceptor::interceptRequest(QWebEngineUrlRequestInfo &info) {
 
+    info.setHttpHeader(QByteArrayLiteral("Referer"), QByteArray());
+
     // The page script says en-US and hides the kernel version, so the headers have
     // to say the same, the two halves disagreeing is a bigger tell than either
     // value. Accept-Language is readable off the request with no JS involved.
