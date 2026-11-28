@@ -46,7 +46,6 @@
 #include <QHostAddress>
 #include <QAbstractSocket>
 #include <QRegularExpression>
-#include <QRandomGenerator>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -198,16 +197,9 @@ Browser::Browser(const QString &initialUrl) {
     #endif
 
     {
-        // New random token on every launch, never saved to disk
-        settings->remove(QStringLiteral("fpNoiseSeed"));
-        const quint32 fpSession = QRandomGenerator::system()->generate();
-
         QFile antiFingerprint(":/scripts/antiFingerprint.js");
         if (antiFingerprint.open(QIODevice::ReadOnly)) {
             QString scriptCode = QString::fromUtf8(antiFingerprint.readAll());
-
-            scriptCode.replace(QStringLiteral("__NULLA_FP_SESSION__"),
-                               QString::number(fpSession));
 
             for (const auto &oldScript : profile->scripts()->find("antiFingerprint"))
                 profile->scripts()->remove(oldScript);

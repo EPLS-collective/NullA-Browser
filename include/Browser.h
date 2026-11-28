@@ -21,7 +21,6 @@
 #include <QListWidget>
 #include <QStatusBar>
 #include <QFileDialog>
-#include <QRandomGenerator>
 #include "TabWidget.h"
 #include "TabPage.h"
 #include "SettingsDialog.h"
