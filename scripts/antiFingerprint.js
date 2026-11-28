@@ -103,9 +103,6 @@
         gpuRenderer: 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) OpenGL 4.5)'
     };
 
-    // Per-profile noise seed. Browser.cpp swaps the identifier for a number, so
-    // it never reaches the page.
-    const seedSource = (typeof __NULLA_FP_SESSION__ !== 'undefined') ? __NULLA_FP_SESSION__ : 0x4E756C6C;
     const strHash = (s) => {
         let h = 2166136261;
         for (let i = 0; i < s.length; i++) {
@@ -114,7 +111,7 @@
         }
         return h >>> 0;
     };
-    const seed = (typeof seedSource === 'number' ? seedSource : strHash('NullA')) >>> 0;
+    const seed = 0x4E756C6C;
 
     // Noise for signals that are not pixel grids.
     const idxNoise = (i, salt) => {
@@ -299,40 +296,65 @@
         }, 'convertToBlob');
     }
 
-    // Glyph advances measure the font directly and bypass the font list. Nudge
-    // each (font, text) pair by a stable sub-pixel amount.
-    const TEXT_SHIFT_MAX = 0.08;
-    const textShiftCache = new Map();
-    const textShift = (font, text) => {
-        const key = font + '\u0000' + text;
-        let shift = textShiftCache.get(key);
-        if (shift === undefined) {
-            shift = idxNoise(strHash(key), 13) * TEXT_SHIFT_MAX;
-            if (textShiftCache.size > 4096) textShiftCache.clear();
-            textShiftCache.set(key, shift);
+    const parseFontSize = (font) => {
+        const m = /(?:^|\s)(\d+(?:\.\d+)?)px\b/i.exec(String(font || ''));
+        const size = m ? parseFloat(m[1]) : 10;
+        return (size > 0 && size < 4096) ? size : 10;
+    };
+
+    const advanceOf = (ch) => {
+        const c = String.fromCodePoint(ch.codePointAt(0));
+        if (c === ' ') return 0.28;
+        if (/[iljtfrI]/.test(c)) return 0.30;
+        if (/[mwMW@%]/.test(c)) return 0.88;
+        if (/[0-9]/.test(c)) return 0.56;
+        if (/[A-Z]/.test(c)) return 0.68;
+        if (/[.,;:'!|`]/.test(c)) return 0.26;
+        if (c.codePointAt(0) > 0x2e80) return 1;
+        return 0.53;
+    };
+
+    const canonicalMetrics = (font, text) => {
+        const size = parseFontSize(font);
+        const family = String(font || '')
+            .replace(/^\s*(?:(?:normal|italic|oblique|small-caps|bolder|lighter|bold|\d{3})\s+)*\d+(?:\.\d+)?(?:px|pt|em|rem|%)?\s*/i, '')
+            .trim();
+        const factor = 0.94 + idxNoise(strHash(family), 21) * 0.12;
+        let units = 0;
+        let upper = false;
+        let descender = false;
+        for (const ch of String(text)) {
+            const cp = ch.codePointAt(0);
+            units += advanceOf(ch);
+            if (/[A-Z0-9()/\\]/.test(ch) || cp > 0x2e80) upper = true;
+            if (/[gjpqyQJPQY_,;]/.test(ch)) descender = true;
         }
-        return shift;
+        const width = units * size * factor;
+        const props = {
+            width: width,
+            actualBoundingBoxLeft: 0,
+            actualBoundingBoxRight: width,
+            actualBoundingBoxAscent: size * (upper ? 0.72 : 0.52),
+            actualBoundingBoxDescent: size * (descender ? 0.21 : 0),
+            fontBoundingBoxAscent: size * 0.85,
+            fontBoundingBoxDescent: size * 0.21,
+            emHeightAscent: size * 0.8,
+            emHeightDescent: size * 0.2,
+            alphabeticBaseline: size * 0.8,
+            hangingBaseline: -size * 0.7,
+            ideographicBaseline: -size * 0.9
+        };
+        return (window.TextMetrics && TextMetrics.prototype)
+            ? protoShaped(TextMetrics.prototype, props)
+            : props;
     };
 
     const origMeasureText = ctxProto.measureText;
     ctxProto.measureText = seal(function(text) {
-        const metrics = origMeasureText.apply(this, arguments);
         try {
-            const font = (typeof this.font === 'string') ? this.font : '';
-            const shift = textShift(font, String(text));
-            if (!shift) return metrics;
-            // Reflect with the real receiver; a Proxy forwards no internal slots,
-            // so native getters would fail their brand check.
-            return new Proxy(metrics, {
-                get(target, prop) {
-                    if (prop === 'width') return target.width + shift;
-                    if (prop === 'actualBoundingBoxLeft') return target.actualBoundingBoxLeft - shift / 2;
-                    if (prop === 'actualBoundingBoxRight') return target.actualBoundingBoxRight + shift / 2;
-                    return Reflect.get(target, prop, target);
-                }
-            });
+            return canonicalMetrics(this.font, text);
         } catch (e) {
-            return metrics;
+            return origMeasureText.apply(this, arguments);
         }
     }, 'measureText');
 
@@ -501,8 +523,7 @@
         }
     }
 
-    // devicePixelRatio is left alone; the canvas backing store and layout are
-    // both built from it and get checked.
+    patchWindowProp('devicePixelRatio', function() { return 1; });
 
     const FRAME_W_MAX = 16;
     const FRAME_H_MAX = 90;
