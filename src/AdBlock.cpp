@@ -98,14 +98,38 @@ void AdBlock::fetchFilterLists(QNetworkAccessManager *nam) {
 
 void AdBlock::fetchPublicSuffixData(QNetworkAccessManager *nam) {
     QUrl pslUrl("https://publicsuffix.org/list/public_suffix_list.dat");
+    const QString filterCacheDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/FilterCache";
+    QDir().mkpath(filterCacheDir);
+    const QString cachePath = filterCacheDir + "/" + QString::number(qHash(pslUrl.toString()), 16) + ".txt";
+
+    QFile cacheFile(cachePath);
+    bool hadCache = false;
+    if (cacheFile.open(QIODevice::ReadOnly)) {
+        hadCache = true;
+        const QByteArray data = cacheFile.readAll();
+        cacheFile.close();
+        QThreadPool::globalInstance()->start([data]() {
+            Interceptor::loadPublicSuffixData(data);
+        });
+    }
+
     QNetworkReply* reply = nam->get(QNetworkRequest(pslUrl));
 
-    connect(reply, &QNetworkReply::finished, this, [reply]() {
+    connect(reply, &QNetworkReply::finished, this, [reply, cachePath, hadCache]() {
         if (reply->error() == QNetworkReply::NoError) {
-            QByteArray data = reply->readAll();
-            QThreadPool::globalInstance()->start([data]() {
-                Interceptor::loadPublicSuffixData(data);
-            });
+            const QByteArray data = reply->readAll();
+
+            QFile cacheOut(cachePath);
+            if (cacheOut.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                cacheOut.write(data);
+                cacheOut.close();
+            }
+
+            if (!hadCache) {
+                QThreadPool::globalInstance()->start([data]() {
+                    Interceptor::loadPublicSuffixData(data);
+                });
+            }
         }
         reply->deleteLater();
     });
