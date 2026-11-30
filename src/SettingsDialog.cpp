@@ -660,28 +660,6 @@ SettingsDialog::SettingsDialog(QWebEngineProfile* profile, QWidget* parent)
     themeCombo->setCurrentIndex(savedTheme);
     updateTheme(savedTheme);
 
-    int cacheMode = settings->value("cacheMode", 1).toInt();
-
-    switch(cacheMode) {
-        case 0:
-            m_profile->setHttpCacheType(QWebEngineProfile::NoCache);
-            break;
-        case 1:
-            m_profile->setHttpCacheType(QWebEngineProfile::DiskHttpCache);
-            break;
-        case 2:
-            m_profile->setHttpCacheType(QWebEngineProfile::MemoryHttpCache);
-            m_profile->setHttpCacheMaximumSize(100 * 1024 * 1024);
-            break;
-    }
-
-    bool webglEnabled = settings->value("enableWebGL", true).toBool();
-    bool jsEnabled = settings->value("enableJS", true).toBool();
-
-    if(m_profile) {
-        m_profile->settings()->setAttribute(QWebEngineSettings::WebGLEnabled, webglEnabled);
-        m_profile->settings()->setAttribute(QWebEngineSettings::JavascriptEnabled, jsEnabled);
-    }
 }
 
 void SettingsDialog::updateTheme(int themeIndex) {

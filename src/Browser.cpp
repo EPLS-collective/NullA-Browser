@@ -238,6 +238,25 @@ Browser::Browser(const QString &initialUrl) {
     profile->settings()->setAttribute(QWebEngineSettings::FocusOnNavigationEnabled, false);
     profile->settings()->setAttribute(QWebEngineSettings::AllowRunningInsecureContent, false);
 
+    const int cacheMode = settings->value("cacheMode", 1).toInt();
+    switch (cacheMode) {
+        case 0:
+            profile->setHttpCacheType(QWebEngineProfile::NoCache);
+            break;
+        case 1:
+            profile->setHttpCacheType(QWebEngineProfile::DiskHttpCache);
+            break;
+        case 2:
+            profile->setHttpCacheType(QWebEngineProfile::MemoryHttpCache);
+            profile->setHttpCacheMaximumSize(100 * 1024 * 1024);
+            break;
+    }
+
+    profile->settings()->setAttribute(QWebEngineSettings::WebGLEnabled,
+                                      settings->value("enableWebGL", true).toBool());
+    profile->settings()->setAttribute(QWebEngineSettings::JavascriptEnabled,
+                                      settings->value("enableJS", true).toBool());
+
     m_downloadManager = DownloadManager::instance();
 
     connect(profile, &QWebEngineProfile::downloadRequested, this, &Browser::handleDownload);
