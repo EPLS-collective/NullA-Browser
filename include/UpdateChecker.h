@@ -21,6 +21,7 @@ public:
 
     void checkForUpdates();
     void downloadUpdate(const QString &downloadUrl);
+    bool isDownloading() const { return m_downloadReply != nullptr; }
     QString currentVersion() const;
     void installUpdate(const QString &archivePath);
 
@@ -29,6 +30,7 @@ signals:
                          const QString &releaseNotes, const QString &downloadUrl);
     void upToDate();
     void checkFailed(const QString &errorString);
+    void downloadStarted();
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);
     void downloadFinished(const QString &filePath);
     void downloadFailed(const QString &errorString);

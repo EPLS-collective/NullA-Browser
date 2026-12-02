@@ -125,6 +125,20 @@ namespace {
         p.end();
         return QIcon(pm);
     }
+
+    QString formatProgressBar(qint64 received, qint64 total) {
+        constexpr int width = 10;
+        if (total <= 0) return QStringLiteral("[----------] ---");
+
+        const double progress = qBound(0.0, static_cast<double>(received) / total, 1.0);
+        const int filled = static_cast<int>(progress * width);
+
+        QString bar = "[";
+        for (int i = 0; i < width; ++i) {
+            bar += (i < filled) ? '#' : '-';
+        }
+        return bar + QString("] %1%").arg(static_cast<int>(progress * 100), 3);
+    }
 }
 
 Browser::Browser(const QString &initialUrl) {
@@ -326,6 +340,10 @@ Browser::Browser(const QString &initialUrl) {
     m_updateChecker = new UpdateChecker(this);
     connect(m_updateChecker, &UpdateChecker::updateAvailable, this, &Browser::onUpdateAvailable);
     connect(m_updateChecker, &UpdateChecker::checkFailed, this, &Browser::onUpdateCheckFailed);
+    connect(m_updateChecker, &UpdateChecker::downloadStarted, this, &Browser::onUpdateDownloadStarted);
+    connect(m_updateChecker, &UpdateChecker::downloadProgress, this, &Browser::onUpdateDownloadProgress);
+    connect(m_updateChecker, &UpdateChecker::downloadFinished, this, &Browser::onUpdateDownloadFinished);
+    connect(m_updateChecker, &UpdateChecker::downloadFailed, this, &Browser::onUpdateDownloadFailed);
 
     m_updateChecker->checkForUpdates();
 
@@ -1155,7 +1173,7 @@ void Browser::createToolbar() {
                 connect(m_settingsAction, &QAction::triggered, this, [this]() {
                     if (updateBadge) updateBadge->setVisible(false);
 
-                    SettingsDialog* dlg = new SettingsDialog(profile, this);
+                    SettingsDialog* dlg = new SettingsDialog(profile, m_updateChecker, this);
                     dlg->setAttribute(Qt::WA_DeleteOnClose);
                     dlg->setUpdateDownloadUrl(m_pendingUpdateDownloadUrl, m_pendingUpdateVersion);
 
@@ -1578,14 +1596,23 @@ void Browser::updateStatusBarContent() {
 
     if (isShowingUrl) return;
 
-    QString statusText = m_downloadManager->statusText();
+    QStringList display;
+    const QString downloadStatus = m_downloadManager->statusText();
+    if (!downloadStatus.isEmpty()) display << downloadStatus;
 
-    if (statusText.isEmpty()) {
+    if (m_updateDownloadInProgress) {
+        const QString label = m_pendingUpdateVersion.isEmpty()
+            ? QStringLiteral("NullA update")
+            : QStringLiteral("NullA v%1").arg(m_pendingUpdateVersion);
+        display << QString("%1: %2").arg(label, formatProgressBar(m_updateDownloadReceived, m_updateDownloadTotal));
+    }
+
+    if (display.isEmpty()) {
         statusBar()->clearMessage();
         statusBar()->hide();
     } else {
         statusBar()->show();
-        statusBar()->showMessage(statusText);
+        statusBar()->showMessage(display.join(" | "));
     }
 }
 
@@ -1856,7 +1883,7 @@ void Browser::onAdBlockToggled(bool enabled) {
 }
 
 void Browser::showSettings() {
-    SettingsDialog *dialog = new SettingsDialog(profile, this);
+    SettingsDialog *dialog = new SettingsDialog(profile, m_updateChecker, this);
 
     connect(dialog, &SettingsDialog::cookieDeleted, cookieManager, &CookieManager::deleteCookie);
     connect(dialog, &SettingsDialog::adBlockToggled, this, &Browser::onAdBlockToggled);
@@ -1897,6 +1924,34 @@ void Browser::onUpdateAvailable(const QString &version, const QString &url, cons
 
 void Browser::onUpdateCheckFailed(const QString &error) {
     qWarning() << "Update check failed:" << error;
+}
+
+void Browser::onUpdateDownloadStarted() {
+    m_updateDownloadInProgress = true;
+    m_updateDownloadReceived = 0;
+    m_updateDownloadTotal = 0;
+    statusBar()->setFont(QFont("Courier New", 9));
+    updateStatusBarContent();
+}
+
+void Browser::onUpdateDownloadProgress(qint64 received, qint64 total) {
+    m_updateDownloadInProgress = true;
+    m_updateDownloadReceived = received;
+    m_updateDownloadTotal = total;
+    updateStatusBarContent();
+}
+
+void Browser::onUpdateDownloadFinished(const QString &filePath) {
+    m_updateDownloadInProgress = false;
+    updateStatusBarContent();
+    m_updateChecker->installUpdate(filePath);
+}
+
+void Browser::onUpdateDownloadFailed(const QString &error) {
+    m_updateDownloadInProgress = false;
+    updateStatusBarContent();
+    statusBar()->showMessage(Localization::qget("update_status_failed"), 5000);
+    qWarning() << "Update download failed:" << error;
 }
 
 void Browser::updateSuggestions(const QString &text)

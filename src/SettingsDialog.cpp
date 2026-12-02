@@ -29,8 +29,8 @@
 #include "../include/Localization.h"
 #include "../include/SafeComboBox.h"
 
-SettingsDialog::SettingsDialog(QWebEngineProfile* profile, QWidget* parent)
-: QDialog(parent), m_profile(profile) {
+SettingsDialog::SettingsDialog(QWebEngineProfile* profile, UpdateChecker* updateChecker, QWidget* parent)
+: QDialog(parent), m_profile(profile), m_updateChecker(updateChecker) {
 
     setWindowTitle(Localization::qget("nulla_setting"));
     resize(380, 600);
@@ -363,8 +363,6 @@ SettingsDialog::SettingsDialog(QWebEngineProfile* profile, QWidget* parent)
     QLabel* updateTitle = new QLabel(Localization::qget("update_title"));
     updateTitle->setStyleSheet("font-weight: bold; font-size: 14px; margin-top: 5px; background: none;");
 
-    m_updateChecker = new UpdateChecker(this);
-
     updateStatusLabel = new QLabel(
         QString("%1: v%2").arg(Localization::qget("current_version_label"), m_updateChecker->currentVersion())
     );
@@ -373,6 +371,11 @@ SettingsDialog::SettingsDialog(QWebEngineProfile* profile, QWidget* parent)
 
     checkUpdatesBtn = new QPushButton(Localization::qget("check_updates_btn"));
     checkUpdatesBtn->setMinimumHeight(35);
+
+    if (m_updateChecker && m_updateChecker->isDownloading()) {
+        checkUpdatesBtn->setEnabled(false);
+        updateStatusLabel->setText(Localization::qget("update_status_downloading"));
+    }
 
     connect(checkUpdatesBtn, &QPushButton::clicked, this, [this]() {
         if (m_updateReady) {
@@ -412,10 +415,6 @@ SettingsDialog::SettingsDialog(QWebEngineProfile* profile, QWidget* parent)
             .arg(received / 1048576.0, 0, 'f', 1)
             .arg(total / 1048576.0, 0, 'f', 1));
         }
-    });
-
-    connect(m_updateChecker, &UpdateChecker::downloadFinished, this, [this](const QString &filePath) {
-        m_updateChecker->installUpdate(filePath);
     });
 
     connect(m_updateChecker, &UpdateChecker::downloadFailed, this, [this](const QString &error) {
@@ -828,7 +827,12 @@ void SettingsDialog::setUpdateDownloadUrl(const QString &url, const QString &ver
         m_pendingDownloadUrl = url;
         m_updateReady = true;
         checkUpdatesBtn->setText(Localization::qget("download_install_btn"));
-        updateStatusLabel->setText(Localization::qget("update_status_available").arg(version));
+        if (m_updateChecker && m_updateChecker->isDownloading()) {
+            checkUpdatesBtn->setEnabled(false);
+            updateStatusLabel->setText(Localization::qget("update_status_downloading"));
+        } else {
+            updateStatusLabel->setText(Localization::qget("update_status_available").arg(version));
+        }
     }
 }
 

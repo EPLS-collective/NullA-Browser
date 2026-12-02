@@ -27,8 +27,8 @@
 #endif
 
 namespace {
-    constexpr const char* kLatestReleaseUrl =
-    "https://api.github.com/repos/EPLS-collective/NullA-Browser/releases/latest";
+    constexpr const char* kReleasesUrl =
+    "https://api.github.com/repos/EPLS-collective/NullA-Browser/releases?per_page=100";
 
     QString privateUpdateDir() {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
@@ -60,7 +60,7 @@ int UpdateChecker::compareVersions(const QString &a, const QString &b) {
 }
 
 void UpdateChecker::checkForUpdates() {
-    QNetworkRequest request((QUrl(QString::fromUtf8(kLatestReleaseUrl))));
+    QNetworkRequest request((QUrl(QString::fromUtf8(kReleasesUrl))));
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QString("NullA-Browser/%1").arg(currentVersion()));
     request.setRawHeader("Accept", "application/vnd.github+json");
@@ -78,23 +78,37 @@ void UpdateChecker::onReplyFinished(QNetworkReply* reply) {
     }
 
     const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-    if (!doc.isObject()) {
+    if (!doc.isArray()) {
         emit checkFailed(QStringLiteral("Invalid response from update server"));
         return;
     }
 
-    const QJsonObject obj = doc.object();
-    const QString tag = obj.value("tag_name").toString();
-    const QString releaseUrl = obj.value("html_url").toString();
-    const QString notes = obj.value("body").toString();
+    QJsonObject release;
+    QString releaseTag;
+    for (const QJsonValue &value : doc.array()) {
+        const QJsonObject candidate = value.toObject();
+        if (candidate.value("draft").toBool() || candidate.value("prerelease").toBool()) continue;
+        if (candidate.value("target_commitish").toString().compare("main", Qt::CaseInsensitive) != 0) continue;
 
-    if (tag.isEmpty()) {
-        emit checkFailed(QStringLiteral("No release information found"));
+        const QString tag = candidate.value("tag_name").toString();
+        if (tag.isEmpty()) continue;
+
+        if (releaseTag.isEmpty() || compareVersions(tag, releaseTag) > 0) {
+            release = candidate;
+            releaseTag = tag;
+        }
+    }
+
+    if (releaseTag.isEmpty()) {
+        emit checkFailed(QStringLiteral("No release information found for the main branch"));
         return;
     }
 
+    const QString releaseUrl = release.value("html_url").toString();
+    const QString notes = release.value("body").toString();
+
     QString downloadUrl;
-    const QJsonArray assets = obj.value("assets").toArray();
+    const QJsonArray assets = release.value("assets").toArray();
     for (const QJsonValue &v : assets) {
         const QString name = v.toObject().value("name").toString();
         #if defined(Q_OS_WIN)
@@ -106,8 +120,8 @@ void UpdateChecker::onReplyFinished(QNetworkReply* reply) {
             break;
         }
     }
-    if (compareVersions(tag, currentVersion()) > 0) {
-        emit updateAvailable(normalizeVersion(tag), releaseUrl, notes, downloadUrl);
+    if (compareVersions(releaseTag, currentVersion()) > 0) {
+        emit updateAvailable(normalizeVersion(releaseTag), releaseUrl, notes, downloadUrl);
     } else {
         emit upToDate();
     }
@@ -118,6 +132,7 @@ void UpdateChecker::downloadUpdate(const QString &downloadUrl) {
         emit downloadFailed(QStringLiteral("No downloadable installation file was found."));
         return;
     }
+    if (m_downloadReply) return;
 
     QNetworkRequest request((QUrl(downloadUrl)));
     request.setHeader(QNetworkRequest::UserAgentHeader,
@@ -126,6 +141,7 @@ void UpdateChecker::downloadUpdate(const QString &downloadUrl) {
                          QNetworkRequest::NoLessSafeRedirectPolicy);
 
     m_downloadReply = m_manager->get(request);
+    emit downloadStarted();
     connect(m_downloadReply, &QNetworkReply::downloadProgress,
             this, &UpdateChecker::downloadProgress);
 

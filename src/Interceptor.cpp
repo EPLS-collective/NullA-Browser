@@ -214,7 +214,7 @@ QString Interceptor::registrableDomain(const QString &host) {
     {
         QReadLocker locker(&s_pslMutex);
 
-        // If PSL hasn't downloaded/filled yet, see the old 2-tagged fallback[cite: 7]
+        // If PSL hasn't downloaded/filled yet, use the old two-label fallback
         if (!s_pslLoaded) {
             const QStringList labels = lower.split(QLatin1Char('.'), Qt::SkipEmptyParts);
             if (labels.size() <= 2) result = lower;

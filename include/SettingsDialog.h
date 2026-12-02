@@ -23,7 +23,7 @@
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
-    explicit SettingsDialog(QWebEngineProfile* profile, QWidget* parent = nullptr);
+    explicit SettingsDialog(QWebEngineProfile* profile, UpdateChecker* updateChecker, QWidget* parent = nullptr);
     void updateTheme(int themeIndex);
     int getSelectedTheme() const;
     void setUpdateDownloadUrl(const QString &url, const QString &version);

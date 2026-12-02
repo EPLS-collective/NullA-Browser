@@ -74,6 +74,10 @@ private slots:
     void checkAndUpdateFavoriteButton();
     void onUpdateAvailable(const QString &version, const QString &url, const QString &notes, const QString &downloadUrl);
     void onUpdateCheckFailed(const QString &error);
+    void onUpdateDownloadStarted();
+    void onUpdateDownloadProgress(qint64 received, qint64 total);
+    void onUpdateDownloadFinished(const QString &filePath);
+    void onUpdateDownloadFailed(const QString &error);
 
 private:
     bool isFullscreen = false;
@@ -142,6 +146,9 @@ private:
     void positionUpdateBadge();
     QString m_pendingUpdateDownloadUrl;
     QString m_pendingUpdateVersion;
+    bool m_updateDownloadInProgress = false;
+    qint64 m_updateDownloadReceived = 0;
+    qint64 m_updateDownloadTotal = 0;
 
     QMap<QString, QString> searchEngines;
     QString currentSearchEngine;
